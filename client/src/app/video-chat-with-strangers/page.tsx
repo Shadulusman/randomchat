@@ -17,6 +17,11 @@ export const metadata: Metadata = {
     siteName: 'Omeelo',
     type: 'website',
   },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Video Chat with Strangers | Omeelo',
+    description: 'Meet strangers face-to-face through free video chat. No sign-up, HD video, instant connections.',
+  },
   alternates: {
     canonical: 'https://omeelo.com/video-chat-with-strangers',
   },

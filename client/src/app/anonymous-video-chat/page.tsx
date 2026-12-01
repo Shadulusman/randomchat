@@ -17,6 +17,11 @@ export const metadata: Metadata = {
     siteName: 'Omeelo',
     type: 'website',
   },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Anonymous Video Chat - Private & Secure | Omeelo',
+    description: 'Fully anonymous video conversations with strangers. No sign-up, no data collection.',
+  },
   alternates: {
     canonical: 'https://omeelo.com/anonymous-video-chat',
   },

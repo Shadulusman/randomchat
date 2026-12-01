@@ -17,6 +17,11 @@ export const metadata: Metadata = {
     siteName: 'Omeelo',
     type: 'website',
   },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Best Omegle Alternative in 2026 | Omeelo',
+    description: 'Omegle is gone, but Omeelo picks up where it left off. Free random video chat, no sign-up.',
+  },
   alternates: {
     canonical: 'https://omeelo.com/omegle-alternative',
   },
@@ -71,7 +76,7 @@ const faqSchema = {
       name: 'How does Omeelo compare to other Omegle alternatives like Chatroulette?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Omeelo differentiates itself with zero registration requirements, no advertisements, modern WebRTC video quality, and a strict no-data-collection policy. Many alternatives require sign-ups or are supported by heavy advertising.',
+        text: 'Omeelo differentiates itself with zero registration requirements, modern WebRTC video quality, and a privacy-first design. Many alternatives require sign-ups or collect personal data.',
       },
     },
   ],
@@ -186,7 +191,7 @@ export default function OmegleAlternativePage() {
                 desc: 'Just like Omegle, Omeelo requires zero sign-up. Unlike many competitors that force account creation, Omeelo stays true to the drop-in-and-chat philosophy.',
               },
               {
-                title: 'No Ads, No Bots',
+                title: 'No Bots, No Sign-Up',
                 desc: 'Many Omegle alternatives are overrun with fake users and intrusive advertisements. Omeelo maintains a clean, ad-free environment with real human connections.',
               },
               {
@@ -231,7 +236,7 @@ export default function OmegleAlternativePage() {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {[
-                  ['Omeelo', 'None required', 'No ads', 'Full browser support', '100% free'],
+                  ['Omeelo', 'None required', 'Minimal ads', 'Full browser support', '100% free'],
                   ['Chatroulette', 'Optional account', 'Display ads', 'App required', 'Free with paid filters'],
                   ['Emerald Chat', 'Email required', 'Moderate ads', 'Limited mobile', 'Freemium'],
                   ['OmeTV', 'Social login required', 'Heavy ads', 'App required', 'Free with coin system'],

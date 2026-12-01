@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { Nunito } from 'next/font/google';
 import './globals.css';
 import AgeVerification from '@/components/AgeVerification';
-import { Analytics } from '@vercel/analytics/react';
 import PropellerAds from '@/components/PropellerAds';
 
 const nunito = Nunito({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800', '900'] });
@@ -114,9 +113,6 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#7c3aed" />
-        {/* JuicyAds */}
-        <meta name="juicyads-site-verification" content="52e8549020fa117aea2e7ca5998f390a" />
-        <script type="text/javascript" data-cfasync="false" async src="https://poweredby.jads.co/js/jads.js" />
         {/* Monetag */}
         <meta name="monetag" content="64a30975a0c44d0e44935daed8eb2717" />
         {/* Monetag Push Notifications */}
@@ -146,7 +142,6 @@ export default function RootLayout({
       <body className={nunito.className}>
         <AgeVerification />
         {children}
-        <Analytics />
         <PropellerAds />
       </body>
     </html>
