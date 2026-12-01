@@ -9,7 +9,6 @@ const server = http.createServer(app);
 // Allow all frontend domains (Vercel, custom domain, localhost)
 const allowedOrigins = [
   'http://localhost:3000',
-  'https://randomchat-omega.vercel.app',
   'https://omeelo.com',
   'https://www.omeelo.com',
 ];

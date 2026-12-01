@@ -17,6 +17,11 @@ export const metadata: Metadata = {
     siteName: 'Omeelo',
     type: 'website',
   },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Free Random Video Chat Online | Omeelo',
+    description: 'Connect instantly with strangers through random video chat. No registration, no downloads.',
+  },
   alternates: {
     canonical: 'https://omeelo.com/random-video-chat',
   },
@@ -63,7 +68,7 @@ const faqSchema = {
       name: 'How is Omeelo different from other random video chat sites?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Omeelo was built from the ground up with modern WebRTC technology, a privacy-first architecture, and a clean interface. Unlike many alternatives, there are no ads, no bots, and no forced sign-ups.',
+        text: 'Omeelo was built from the ground up with modern WebRTC technology, a privacy-first architecture, and a clean interface. Unlike many alternatives, there are no bots and no forced sign-ups.',
       },
     },
     {

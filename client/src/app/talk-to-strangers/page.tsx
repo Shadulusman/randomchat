@@ -17,6 +17,11 @@ export const metadata: Metadata = {
     siteName: 'Omeelo',
     type: 'website',
   },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Talk to Strangers Online Free | Omeelo',
+    description: 'Talk to strangers via live video chat. Free, anonymous, and available on any device.',
+  },
   alternates: {
     canonical: 'https://omeelo.com/talk-to-strangers',
   },

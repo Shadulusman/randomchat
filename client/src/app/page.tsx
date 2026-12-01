@@ -1,25 +1,13 @@
-'use client';
-
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 import Navbar from '@/components/Navbar';
 import Logo from '@/components/Logo';
 import AvatarMarquee from '@/components/AvatarMarquee';
 import StatsCounter from '@/components/StatsCounter';
 import AdUnit from '@/components/AdUnit';
-import JuicyAdsUnit from '@/components/JuicyAdsUnit';
+import OnlineCount from '@/components/OnlineCount';
 import { AD_SLOTS } from '@/config/ads';
 
 export default function Home() {
-  const [onlineCount, setOnlineCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3001';
-    fetch(serverUrl)
-      .then((r) => r.json())
-      .then((data) => setOnlineCount(data.usersOnline))
-      .catch(() => setOnlineCount(null));
-  }, []);
 
   return (
     <main className="min-h-screen bg-[#0a0a0f]">
@@ -50,10 +38,7 @@ export default function Home() {
             Start Chatting — It&apos;s Free
           </Link>
 
-          <p className="mt-6 text-sm text-gray-500">
-            <span className="inline-block w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse" />
-            <strong className="text-green-400">{(onlineCount ?? 0) + 400}</strong> people online right now
-          </p>
+          <OnlineCount />
         </div>
       </section>
 
@@ -93,11 +78,6 @@ export default function Home() {
       {/* ── Ad: Mid-page ── */}
       <section className="max-w-3xl mx-auto px-4 pb-10">
         <AdUnit slot={AD_SLOTS.HOME_MID} format="horizontal" />
-      </section>
-
-      {/* ── Ad: JuicyAds ── */}
-      <section className="max-w-3xl mx-auto px-4 pb-10 flex justify-center">
-        <JuicyAdsUnit zoneId={1120804} width={728} height={90} />
       </section>
 
       {/* ── Features ── */}
@@ -154,7 +134,7 @@ export default function Home() {
               <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> Zero personal data collected or stored</li>
               <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> Video streams are never recorded</li>
               <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> Chat messages are not logged</li>
-              <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> No cookies for tracking or ads</li>
+              <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> No personal data sold or shared</li>
               <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> Open connection, anonymous by design</li>
             </ul>
           </div>

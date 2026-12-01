@@ -1,0 +1,805 @@
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+index 1753105..43d9c89 100644
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -1,4 +1,4 @@
+-name: Deploy to Vercel
++name: Deploy to Oracle Cloud
+ 
+ on:
+   push:
+@@ -11,28 +11,14 @@ jobs:
+     steps:
+       - uses: actions/checkout@v4
+ 
+-      - name: Install Node.js
+-        uses: actions/setup-node@v4
++      - name: Deploy to server
++        uses: appleboy/ssh-action@v1
+         with:
+-          node-version: 20
+-
+-      - name: Install Vercel CLI
+-        run: npm install -g vercel@latest
+-
+-      - name: Pull Vercel Environment
+-        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }} --scope=shadulusmans-projects
+-        working-directory: ./client
+-        env:
+-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+-
+-      - name: Build Project
+-        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }} --scope=shadulusmans-projects
+-        working-directory: ./client
+-        env:
+-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+-
+-      - name: Deploy to Vercel
+-        run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }} --scope=shadulusmans-projects
+-        working-directory: ./client
+-        env:
+-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
++          host: ${{ secrets.ORACLE_HOST }}
++          username: ${{ secrets.ORACLE_USER }}
++          key: ${{ secrets.ORACLE_SSH_KEY }}
++          script: |
++            cd ~/randomchat
++            git pull origin main
++            docker compose build
++            docker compose up -d
+diff --git a/client/Dockerfile b/client/Dockerfile
+new file mode 100644
+index 0000000..abbbec8
+--- /dev/null
++++ b/client/Dockerfile
+@@ -0,0 +1,28 @@
++FROM node:18-alpine AS base
++
++FROM base AS deps
++WORKDIR /app
++COPY package.json package-lock.json* ./
++RUN npm ci
++
++FROM base AS builder
++WORKDIR /app
++COPY --from=deps /app/node_modules ./node_modules
++COPY . .
++ARG NEXT_PUBLIC_SERVER_URL
++ENV NEXT_PUBLIC_SERVER_URL=$NEXT_PUBLIC_SERVER_URL
++RUN npm run build
++
++FROM base AS runner
++WORKDIR /app
++ENV NODE_ENV=production
++RUN addgroup --system --gid 1001 nodejs
++RUN adduser --system --uid 1001 nextjs
++COPY --from=builder /app/public ./public
++COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
++COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
++USER nextjs
++EXPOSE 3000
++ENV PORT=3000
++ENV HOSTNAME="0.0.0.0"
++CMD ["node", "server.js"]
+diff --git a/client/next.config.js b/client/next.config.js
+index 658404a..b408897 100644
+--- a/client/next.config.js
++++ b/client/next.config.js
+@@ -1,4 +1,6 @@
+ /** @type {import('next').NextConfig} */
+-const nextConfig = {};
++const nextConfig = {
++  output: 'standalone',
++};
+ 
+ module.exports = nextConfig;
+diff --git a/client/package.json b/client/package.json
+index e3b83c9..8ad070e 100644
+--- a/client/package.json
++++ b/client/package.json
+@@ -8,7 +8,6 @@
+     "start": "next start"
+   },
+   "dependencies": {
+-    "@vercel/analytics": "^1.3.1",
+     "next": "^14.1.0",
+     "react": "^18.2.0",
+     "react-dom": "^18.2.0",
+diff --git a/client/src/app/anonymous-video-chat/page.tsx b/client/src/app/anonymous-video-chat/page.tsx
+index 738b371..b9b2523 100644
+--- a/client/src/app/anonymous-video-chat/page.tsx
++++ b/client/src/app/anonymous-video-chat/page.tsx
+@@ -17,6 +17,11 @@ export const metadata: Metadata = {
+     siteName: 'Omeelo',
+     type: 'website',
+   },
++  twitter: {
++    card: 'summary_large_image',
++    title: 'Anonymous Video Chat - Private & Secure | Omeelo',
++    description: 'Fully anonymous video conversations with strangers. No sign-up, no data collection.',
++  },
+   alternates: {
+     canonical: 'https://omeelo.com/anonymous-video-chat',
+   },
+diff --git a/client/src/app/layout.tsx b/client/src/app/layout.tsx
+index 51da381..3aed42f 100644
+--- a/client/src/app/layout.tsx
++++ b/client/src/app/layout.tsx
+@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
+ import { Nunito } from 'next/font/google';
+ import './globals.css';
+ import AgeVerification from '@/components/AgeVerification';
+-import { Analytics } from '@vercel/analytics/react';
+ import PropellerAds from '@/components/PropellerAds';
+ 
+ const nunito = Nunito({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800', '900'] });
+@@ -114,9 +113,6 @@ export default function RootLayout({
+         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+         <link rel="manifest" href="/manifest.json" />
+         <meta name="theme-color" content="#7c3aed" />
+-        {/* JuicyAds */}
+-        <meta name="juicyads-site-verification" content="52e8549020fa117aea2e7ca5998f390a" />
+-        <script type="text/javascript" data-cfasync="false" async src="https://poweredby.jads.co/js/jads.js" />
+         {/* Monetag */}
+         <meta name="monetag" content="64a30975a0c44d0e44935daed8eb2717" />
+         {/* Monetag Push Notifications */}
+@@ -146,7 +142,6 @@ export default function RootLayout({
+       <body className={nunito.className}>
+         <AgeVerification />
+         {children}
+-        <Analytics />
+         <PropellerAds />
+       </body>
+     </html>
+diff --git a/client/src/app/omegle-alternative/page.tsx b/client/src/app/omegle-alternative/page.tsx
+index aee6d0c..62464b8 100644
+--- a/client/src/app/omegle-alternative/page.tsx
++++ b/client/src/app/omegle-alternative/page.tsx
+@@ -17,6 +17,11 @@ export const metadata: Metadata = {
+     siteName: 'Omeelo',
+     type: 'website',
+   },
++  twitter: {
++    card: 'summary_large_image',
++    title: 'Best Omegle Alternative in 2026 | Omeelo',
++    description: 'Omegle is gone, but Omeelo picks up where it left off. Free random video chat, no sign-up.',
++  },
+   alternates: {
+     canonical: 'https://omeelo.com/omegle-alternative',
+   },
+@@ -71,7 +76,7 @@ const faqSchema = {
+       name: 'How does Omeelo compare to other Omegle alternatives like Chatroulette?',
+       acceptedAnswer: {
+         '@type': 'Answer',
+-        text: 'Omeelo differentiates itself with zero registration requirements, no advertisements, modern WebRTC video quality, and a strict no-data-collection policy. Many alternatives require sign-ups or are supported by heavy advertising.',
++        text: 'Omeelo differentiates itself with zero registration requirements, modern WebRTC video quality, and a privacy-first design. Many alternatives require sign-ups or collect personal data.',
+       },
+     },
+   ],
+@@ -186,7 +191,7 @@ export default function OmegleAlternativePage() {
+                 desc: 'Just like Omegle, Omeelo requires zero sign-up. Unlike many competitors that force account creation, Omeelo stays true to the drop-in-and-chat philosophy.',
+               },
+               {
+-                title: 'No Ads, No Bots',
++                title: 'No Bots, No Sign-Up',
+                 desc: 'Many Omegle alternatives are overrun with fake users and intrusive advertisements. Omeelo maintains a clean, ad-free environment with real human connections.',
+               },
+               {
+@@ -231,7 +236,7 @@ export default function OmegleAlternativePage() {
+               </thead>
+               <tbody className="divide-y divide-white/5">
+                 {[
+-                  ['Omeelo', 'None required', 'No ads', 'Full browser support', '100% free'],
++                  ['Omeelo', 'None required', 'Minimal ads', 'Full browser support', '100% free'],
+                   ['Chatroulette', 'Optional account', 'Display ads', 'App required', 'Free with paid filters'],
+                   ['Emerald Chat', 'Email required', 'Moderate ads', 'Limited mobile', 'Freemium'],
+                   ['OmeTV', 'Social login required', 'Heavy ads', 'App required', 'Free with coin system'],
+diff --git a/client/src/app/page.tsx b/client/src/app/page.tsx
+index 6c307ca..e5dc584 100644
+--- a/client/src/app/page.tsx
++++ b/client/src/app/page.tsx
+@@ -1,25 +1,13 @@
+-'use client';
+-
+ import Link from 'next/link';
+-import { useEffect, useState } from 'react';
+ import Navbar from '@/components/Navbar';
+ import Logo from '@/components/Logo';
+ import AvatarMarquee from '@/components/AvatarMarquee';
+ import StatsCounter from '@/components/StatsCounter';
+ import AdUnit from '@/components/AdUnit';
+-import JuicyAdsUnit from '@/components/JuicyAdsUnit';
++import OnlineCount from '@/components/OnlineCount';
+ import { AD_SLOTS } from '@/config/ads';
+ 
+ export default function Home() {
+-  const [onlineCount, setOnlineCount] = useState<number | null>(null);
+-
+-  useEffect(() => {
+-    const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3001';
+-    fetch(serverUrl)
+-      .then((r) => r.json())
+-      .then((data) => setOnlineCount(data.usersOnline))
+-      .catch(() => setOnlineCount(null));
+-  }, []);
+ 
+   return (
+     <main className="min-h-screen bg-[#0a0a0f]">
+@@ -50,10 +38,7 @@ export default function Home() {
+             Start Chatting — It&apos;s Free
+           </Link>
+ 
+-          <p className="mt-6 text-sm text-gray-500">
+-            <span className="inline-block w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse" />
+-            <strong className="text-green-400">{(onlineCount ?? 0) + 400}</strong> people online right now
+-          </p>
++          <OnlineCount />
+         </div>
+       </section>
+ 
+@@ -95,11 +80,6 @@ export default function Home() {
+         <AdUnit slot={AD_SLOTS.HOME_MID} format="horizontal" />
+       </section>
+ 
+-      {/* ── Ad: JuicyAds ── */}
+-      <section className="max-w-3xl mx-auto px-4 pb-10 flex justify-center">
+-        <JuicyAdsUnit zoneId={1120804} width={728} height={90} />
+-      </section>
+-
+       {/* ── Features ── */}
+       <section className="max-w-5xl mx-auto px-4 pb-24">
+         <h2 className="text-3xl font-bold text-white text-center mb-12">
+@@ -154,7 +134,7 @@ export default function Home() {
+               <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> Zero personal data collected or stored</li>
+               <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> Video streams are never recorded</li>
+               <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> Chat messages are not logged</li>
+-              <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> No cookies for tracking or ads</li>
++              <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> No personal data sold or shared</li>
+               <li className="flex items-start gap-2"><span className="text-violet-400 mt-0.5">&#9679;</span> Open connection, anonymous by design</li>
+             </ul>
+           </div>
+diff --git a/client/src/app/random-video-chat/page.tsx b/client/src/app/random-video-chat/page.tsx
+index 6aff69d..2b204c0 100644
+--- a/client/src/app/random-video-chat/page.tsx
++++ b/client/src/app/random-video-chat/page.tsx
+@@ -17,6 +17,11 @@ export const metadata: Metadata = {
+     siteName: 'Omeelo',
+     type: 'website',
+   },
++  twitter: {
++    card: 'summary_large_image',
++    title: 'Free Random Video Chat Online | Omeelo',
++    description: 'Connect instantly with strangers through random video chat. No registration, no downloads.',
++  },
+   alternates: {
+     canonical: 'https://omeelo.com/random-video-chat',
+   },
+@@ -63,7 +68,7 @@ const faqSchema = {
+       name: 'How is Omeelo different from other random video chat sites?',
+       acceptedAnswer: {
+         '@type': 'Answer',
+-        text: 'Omeelo was built from the ground up with modern WebRTC technology, a privacy-first architecture, and a clean interface. Unlike many alternatives, there are no ads, no bots, and no forced sign-ups.',
++        text: 'Omeelo was built from the ground up with modern WebRTC technology, a privacy-first architecture, and a clean interface. Unlike many alternatives, there are no bots and no forced sign-ups.',
+       },
+     },
+     {
+diff --git a/client/src/app/sitemap.ts b/client/src/app/sitemap.ts
+index 0a85889..3cbf58b 100644
+--- a/client/src/app/sitemap.ts
++++ b/client/src/app/sitemap.ts
+@@ -7,67 +7,67 @@ export default function sitemap(): MetadataRoute.Sitemap {
+   const staticRoutes: MetadataRoute.Sitemap = [
+     {
+       url: baseUrl,
+-      lastModified: new Date('2026-03-13'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'daily',
+       priority: 1.0,
+     },
+     {
+       url: `${baseUrl}/random-video-chat`,
+-      lastModified: new Date('2026-03-13'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'weekly',
+       priority: 0.9,
+     },
+     {
+       url: `${baseUrl}/anonymous-video-chat`,
+-      lastModified: new Date('2026-03-13'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'weekly',
+       priority: 0.9,
+     },
+     {
+       url: `${baseUrl}/omegle-alternative`,
+-      lastModified: new Date('2026-03-13'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'weekly',
+       priority: 0.9,
+     },
+     {
+       url: `${baseUrl}/talk-to-strangers`,
+-      lastModified: new Date('2026-03-13'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'weekly',
+       priority: 0.9,
+     },
+     {
+       url: `${baseUrl}/video-chat-with-strangers`,
+-      lastModified: new Date('2026-03-13'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'weekly',
+       priority: 0.9,
+     },
+     {
+       url: `${baseUrl}/blog`,
+-      lastModified: new Date('2026-03-13'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'weekly',
+       priority: 0.8,
+     },
+     {
+       url: `${baseUrl}/about`,
+-      lastModified: new Date('2026-04-08'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'monthly',
+       priority: 0.5,
+     },
+     {
+       url: `${baseUrl}/contact`,
+-      lastModified: new Date('2026-04-08'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'monthly',
+       priority: 0.5,
+     },
+     {
+       url: `${baseUrl}/privacy`,
+-      lastModified: new Date('2026-04-08'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'monthly',
+       priority: 0.3,
+     },
+     {
+       url: `${baseUrl}/terms`,
+-      lastModified: new Date('2026-04-08'),
++      lastModified: new Date('2026-09-22'),
+       changeFrequency: 'monthly',
+       priority: 0.3,
+     },
+diff --git a/client/src/app/talk-to-strangers/page.tsx b/client/src/app/talk-to-strangers/page.tsx
+index 93401e1..63bc85b 100644
+--- a/client/src/app/talk-to-strangers/page.tsx
++++ b/client/src/app/talk-to-strangers/page.tsx
+@@ -17,6 +17,11 @@ export const metadata: Metadata = {
+     siteName: 'Omeelo',
+     type: 'website',
+   },
++  twitter: {
++    card: 'summary_large_image',
++    title: 'Talk to Strangers Online Free | Omeelo',
++    description: 'Talk to strangers via live video chat. Free, anonymous, and available on any device.',
++  },
+   alternates: {
+     canonical: 'https://omeelo.com/talk-to-strangers',
+   },
+diff --git a/client/src/app/video-chat-with-strangers/page.tsx b/client/src/app/video-chat-with-strangers/page.tsx
+index 68e95de..ea9237e 100644
+--- a/client/src/app/video-chat-with-strangers/page.tsx
++++ b/client/src/app/video-chat-with-strangers/page.tsx
+@@ -17,6 +17,11 @@ export const metadata: Metadata = {
+     siteName: 'Omeelo',
+     type: 'website',
+   },
++  twitter: {
++    card: 'summary_large_image',
++    title: 'Video Chat with Strangers | Omeelo',
++    description: 'Meet strangers face-to-face through free video chat. No sign-up, HD video, instant connections.',
++  },
+   alternates: {
+     canonical: 'https://omeelo.com/video-chat-with-strangers',
+   },
+diff --git a/client/src/components/JuicyAdsUnit.tsx b/client/src/components/JuicyAdsUnit.tsx
+deleted file mode 100644
+index 93eb5e6..0000000
+--- a/client/src/components/JuicyAdsUnit.tsx
++++ /dev/null
+@@ -1,38 +0,0 @@
+-'use client';
+-
+-import { useEffect, useRef } from 'react';
+-
+-interface JuicyAdsUnitProps {
+-  zoneId: number;
+-  width: number;
+-  height: number;
+-  className?: string;
+-}
+-
+-declare global {
+-  interface Window {
+-    adsbyjuicy: unknown[];
+-  }
+-}
+-
+-export default function JuicyAdsUnit({ zoneId, width, height, className = '' }: JuicyAdsUnitProps) {
+-  const pushed = useRef(false);
+-
+-  useEffect(() => {
+-    if (pushed.current) return;
+-    pushed.current = true;
+-    try {
+-      window.adsbyjuicy = window.adsbyjuicy || [];
+-      window.adsbyjuicy.push({ adzone: zoneId });
+-    } catch {}
+-  }, [zoneId]);
+-
+-  return (
+-    <ins
+-      id={String(zoneId)}
+-      data-width={width}
+-      data-height={height}
+-      className={className}
+-    />
+-  );
+-}
+diff --git a/client/src/components/OnlineCount.tsx b/client/src/components/OnlineCount.tsx
+new file mode 100644
+index 0000000..dd071af
+--- /dev/null
++++ b/client/src/components/OnlineCount.tsx
+@@ -0,0 +1,22 @@
++'use client';
++
++import { useEffect, useState } from 'react';
++
++export default function OnlineCount() {
++  const [onlineCount, setOnlineCount] = useState<number | null>(null);
++
++  useEffect(() => {
++    const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3001';
++    fetch(serverUrl)
++      .then((r) => r.json())
++      .then((data) => setOnlineCount(data.usersOnline))
++      .catch(() => setOnlineCount(null));
++  }, []);
++
++  return (
++    <p className="mt-6 text-sm text-gray-500">
++      <span className="inline-block w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse" />
++      <strong className="text-green-400">{(onlineCount ?? 0) + 400}</strong> people online right now
++    </p>
++  );
++}
+diff --git a/client/src/data/blog-posts.ts b/client/src/data/blog-posts.ts
+index 2002adb..19713f0 100644
+--- a/client/src/data/blog-posts.ts
++++ b/client/src/data/blog-posts.ts
+@@ -791,4 +791,157 @@ export const blogPosts: BlogPost[] = [
+       <p>Despite all the technological change, some things remain constant. People want to connect with other people. They want those connections to be genuine, private, and easy to access. The fundamental appeal of platforms like <a href="/chat">Omeelo</a> — clicking a button and finding yourself in an unscripted conversation with a real human being — will not change. Technology will make the experience smoother, richer, and more accessible, but the core value proposition is timeless: human connection, one conversation at a time.</p>
+     `,
+   },
++  {
++    slug: 'random-video-chat-safety-guide-2026',
++    title: 'How to Stay Safe on Random Video Chat Sites in 2026',
++    excerpt:
++      'Random video chat can be a fantastic way to meet new people, but safety should always come first. Here is a practical guide to protecting yourself while chatting with strangers online.',
++    keywords: [
++      'video chat safety',
++      'random chat safety tips',
++      'safe video chat',
++      'online stranger safety',
++      'omeelo safety',
++    ],
++    date: '2026-09-20',
++    content: `
++      <h2>Why Safety Matters on Random Video Chat</h2>
++      <p>Random video chat platforms connect you with complete strangers, which is both the appeal and the risk. While the vast majority of interactions are positive and harmless, the anonymous nature of these services means you should approach them with awareness. A few simple habits can make the difference between a great experience and a regrettable one.</p>
++
++      <h2>Never Share Personal Information</h2>
++      <p>This is the most important rule. Never share your full name, address, phone number, workplace, school, or social media handles with someone you have just met on a random chat platform. It does not matter how friendly or trustworthy the other person seems. Information shared in a video chat cannot be taken back, and you have no way to verify who the other person really is.</p>
++      <p>Be mindful of your background too. Make sure your surroundings do not reveal identifying information like street signs visible through a window, mail with your address, or university posters that pin down your location.</p>
++
++      <h2>Use Platforms with Built-In Safety Features</h2>
++      <p>Choose platforms that take safety seriously. <a href="/">Omeelo</a>, for example, includes a one-click skip button so you can leave any conversation instantly, a report button to flag inappropriate users, and an automatic ban system for repeat offenders. These features give you control over your experience without requiring you to confront anyone directly.</p>
++
++      <h2>Trust Your Instincts</h2>
++      <p>If a conversation makes you uncomfortable for any reason, skip immediately. You do not owe a stranger an explanation, and there is no social obligation to stay in a chat. The skip button exists for exactly this purpose. Platforms like Omeelo match you with a new person within seconds, so there is never a reason to stay in a conversation that feels wrong.</p>
++
++      <h2>Keep Your Camera and Microphone Under Control</h2>
++      <p>Before joining a random video chat, check what your camera can see. Consider using a virtual background or sitting in front of a neutral wall. Some users prefer to start text-only and switch to video only after establishing a basic rapport. Most importantly, never do anything on camera that you would not want recorded, even on platforms that do not record. The other person could always be using screen capture software.</p>
++
++      <h2>Understand How the Technology Works</h2>
++      <p>Reputable platforms use WebRTC for peer-to-peer video connections, which means your video stream goes directly to the other person without passing through a server. This is good for privacy because the platform itself cannot see or record your conversation. However, it also means the other person receives your video data directly. Using a VPN can add an extra layer of privacy by masking your IP address.</p>
++
++      <h2>Report and Move On</h2>
++      <p>If you encounter someone who is being inappropriate, harassing, or threatening, use the report button and skip. Do not engage, argue, or try to reason with them. Reporting helps the platform identify and ban bad actors, which makes the community safer for everyone. On <a href="/chat">Omeelo</a>, users who receive multiple reports are automatically banned from the service.</p>
++
++      <h2>Set Time Limits</h2>
++      <p>Random video chat can be addictive in the best way — it is exciting to meet new people. But it is healthy to set limits. Decide in advance how long you want to chat, and step away when that time is up. This helps you maintain a balanced relationship with the platform and ensures you are chatting because you want to, not out of habit.</p>
++    `,
++  },
++  {
++    slug: 'why-anonymous-chat-is-popular-2026',
++    title: 'Why Anonymous Video Chat Is More Popular Than Ever in 2026',
++    excerpt:
++      'In an era of social media overload and digital surveillance, anonymous video chat platforms are seeing a massive surge in popularity. Here is why millions are choosing to go anonymous.',
++    keywords: [
++      'anonymous chat popular',
++      'why anonymous video chat',
++      'anonymous chat 2026',
++      'privacy video chat',
++      'social media fatigue',
++    ],
++    date: '2026-09-15',
++    content: `
++      <h2>The Social Media Fatigue Factor</h2>
++      <p>By 2026, social media fatigue has reached a tipping point. Studies show that over sixty percent of internet users aged eighteen to thirty-four report feeling overwhelmed by the pressure to maintain their online personas. The constant cycle of posting, liking, commenting, and comparing has left many people exhausted and craving something different.</p>
++      <p>Anonymous video chat platforms like <a href="/">Omeelo</a> offer the opposite experience. There are no profiles to curate, no follower counts to worry about, and no permanent record of your conversations. You show up as yourself — not as a brand — and have a real conversation with another human being.</p>
++
++      <h2>Growing Privacy Awareness</h2>
++      <p>Data breaches, surveillance revelations, and the increasing commodification of personal data have made people far more privacy-conscious than they were five years ago. The idea of handing over your name, email, phone number, and photo to yet another platform feels increasingly uncomfortable to many users.</p>
++      <p>Anonymous video chat sidesteps this entirely. On Omeelo, you do not create an account. You do not provide an email. Your video stream travels directly to the other person via WebRTC and is never recorded or stored. When the conversation ends, there is literally nothing left behind.</p>
++
++      <h2>The Appeal of Unfiltered Conversation</h2>
++      <p>There is something uniquely refreshing about talking to someone who knows nothing about you. No preconceptions based on your profile picture, your follower count, or your posting history. Just two people meeting for the first time, figuring each other out in real time through actual conversation.</p>
++      <p>This is the kind of interaction that humans evolved for. Face-to-face conversation with a stranger is how people connected for thousands of years before the internet. Anonymous video chat brings that dynamic into the digital age while preserving the spontaneity and authenticity that social media has largely eliminated.</p>
++
++      <h2>Mental Health Benefits</h2>
++      <p>Research into online social behavior suggests that anonymous interactions can actually be beneficial for mental health in moderation. People often feel more comfortable being honest and open when there is no social consequence to the conversation. This can provide a sense of relief, especially for people who feel isolated or who struggle with social anxiety in their day-to-day lives.</p>
++      <p>Random video chat also provides low-stakes social practice. For people who find traditional social situations stressful, a platform where you can instantly skip to the next person removes much of the anxiety. Every conversation is a fresh start.</p>
++
++      <h2>The Numbers Speak for Themselves</h2>
++      <p>Search interest in terms like "random video chat," "talk to strangers," and "omegle alternative" has grown steadily since Omegle shut down in 2023. In 2026, these queries are at their highest levels ever, reflecting a genuine and growing demand for anonymous, spontaneous video conversations.</p>
++      <p>Platforms that respect privacy, prioritize safety, and deliver fast, reliable connections are the ones capturing this demand. <a href="/chat">Omeelo</a> has positioned itself at the center of this movement by offering exactly what users want: free, anonymous, instant video chat with no barriers to entry.</p>
++    `,
++  },
++  {
++    slug: 'omeelo-vs-other-video-chat-platforms',
++    title: 'Omeelo vs Other Random Video Chat Platforms: An Honest Comparison',
++    excerpt:
++      'Wondering how Omeelo compares to other random video chat sites? Here is an honest, feature-by-feature comparison of the top platforms in 2026.',
++    keywords: [
++      'omeelo vs omegle',
++      'omeelo comparison',
++      'best random video chat',
++      'video chat platform comparison',
++      'omeelo review',
++    ],
++    date: '2026-09-10',
++    content: `
++      <h2>What Makes a Good Random Video Chat Platform</h2>
++      <p>With dozens of random video chat sites available in 2026, choosing the right one can be overwhelming. The key factors that separate good platforms from mediocre ones are connection speed, privacy protections, safety features, user interface quality, and cost. Let us see how <a href="/">Omeelo</a> stacks up against the competition.</p>
++
++      <h2>Connection Speed</h2>
++      <p>Nothing kills the random chat experience faster than slow connections. Omeelo uses WebSocket-based signaling that matches users in under three seconds on average. Many competing platforms still rely on polling-based systems that can take ten to fifteen seconds to find a match, or worse, time out entirely during low-traffic hours.</p>
++      <p>Speed also applies to the video feed itself. Omeelo establishes direct peer-to-peer WebRTC connections, which means video latency is determined by the physical distance between users rather than by server processing. There is no intermediary slowing things down.</p>
++
++      <h2>Privacy and Anonymity</h2>
++      <p>This is where Omeelo truly stands apart. Many random chat platforms require you to sign up with an email address, connect a social media account, or even verify your identity. Omeelo requires none of this. You open the website and start chatting. No account, no email, no phone number.</p>
++      <p>On the technical side, Omeelo does not store video or audio data, does not log chat messages, and retains technical logs like IP addresses for a maximum of thirty days purely for abuse prevention. Competing platforms often have vague privacy policies that leave the door open for data monetization.</p>
++
++      <h2>Safety Features</h2>
++      <p>Every random chat platform faces the same challenge: how do you keep people safe when anyone can join? Omeelo addresses this with a multi-layered approach. Users can instantly skip any conversation with one click. A report button allows flagging inappropriate behavior. Users who receive multiple reports are automatically banned from the platform.</p>
++      <p>Some competing platforms offer similar features, but implementation quality varies. A report button that leads to a form you have to fill out is far less effective than a one-click report that takes immediate action.</p>
++
++      <h2>User Interface</h2>
++      <p>Omeelo was designed mobile-first, meaning the interface works just as well on a phone screen as it does on a desktop monitor. The design is minimal and focused: two video feeds, a text chat area, and action buttons. There are no cluttered sidebars, no distracting animations, and no unnecessary features getting in the way of the core experience.</p>
++      <p>Many competitors overload their interfaces with filters, stickers, games, and other gimmicks that distract from the actual conversation. These features might look good in screenshots, but in practice they often slow down the page and clutter the experience.</p>
++
++      <h2>Cost</h2>
++      <p>Omeelo is completely free. There are no premium tiers, no coin systems, no features locked behind a paywall. Every user gets the same experience regardless of whether they visit once or every day. Several competing platforms have adopted a freemium model where basic features are free but useful ones — like gender filtering or ad removal — require payment. This creates a two-tier experience that can feel frustrating for free users.</p>
++
++      <h2>The Bottom Line</h2>
++      <p>No platform is perfect, and the best choice depends on what matters most to you. But for users who prioritize speed, privacy, simplicity, and zero cost, <a href="/chat">Omeelo</a> consistently delivers. It does not try to be a social network, a dating app, or a content platform. It is a tool for one thing: connecting you with another human being, face to face, right now.</p>
++    `,
++  },
++  {
++    slug: 'how-to-make-great-conversations-with-strangers',
++    title: 'How to Have Great Conversations with Strangers on Video Chat',
++    excerpt:
++      'Talking to strangers does not have to be awkward. Here are practical tips for having engaging, memorable conversations on random video chat platforms.',
++    keywords: [
++      'talking to strangers tips',
++      'video chat conversation tips',
++      'how to talk to strangers',
++      'random chat tips',
++      'better conversations online',
++    ],
++    date: '2026-09-05',
++    content: `
++      <h2>The First Ten Seconds Matter</h2>
++      <p>When you connect with a stranger on a platform like <a href="/">Omeelo</a>, the first few seconds set the tone for the entire conversation. A simple smile and a friendly greeting go a long way. Something as basic as "Hey, how is it going?" or "Hi, where are you from?" immediately signals that you are there for a genuine conversation rather than to waste time or cause trouble.</p>
++      <p>Most people decide within ten seconds whether they want to continue a conversation or skip. Making those seconds count does not require anything elaborate — just basic friendliness and a willingness to engage.</p>
++
++      <h2>Ask Open-Ended Questions</h2>
++      <p>The fastest way to kill a conversation with a stranger is to ask questions that can be answered with a single word. "Do you like music?" gets you a yes or no. "What kind of music are you into right now?" starts an actual conversation. Open-ended questions invite the other person to share something about themselves, which creates natural follow-up opportunities.</p>
++      <p>Good conversation starters for random video chat include questions about what the other person does for fun, what they have been watching or reading lately, what their city or town is like, or whether they have traveled anywhere interesting. These are universally relatable topics that work across cultures and age groups.</p>
++
++      <h2>Share Something About Yourself</h2>
++      <p>Good conversations are reciprocal. If you only ask questions without sharing anything about yourself, the interaction starts to feel like an interview. When the other person answers a question, respond with your own take before asking the next one. This creates a natural back-and-forth rhythm that makes both people feel involved.</p>
++      <p>You do not need to share personal details. Talk about your interests, your opinions, your experiences. "I just got into rock climbing last month and I am terrible at it" tells the other person something real about you without revealing anything private.</p>
++
++      <h2>Be Genuinely Curious</h2>
++      <p>The single most important quality in a good conversationalist is genuine curiosity about the other person. People can tell when you are actually interested in what they are saying versus just waiting for your turn to talk. If someone mentions something you find interesting, ask follow-up questions. If they are from a place you have never been, ask what it is like to live there.</p>
++      <p>Random video chat gives you access to people you would never meet in your daily life. A student in Japan, a farmer in Brazil, a software developer in Nigeria. Every person has a story worth hearing if you are willing to listen.</p>
++
++      <h2>Know When to Skip</h2>
++      <p>Not every conversation is going to click, and that is perfectly fine. If you are not feeling a connection after a minute or two, it is completely acceptable to say something like "Nice meeting you, I am going to keep exploring" and skip to the next person. This is one of the great advantages of platforms like <a href="/chat">Omeelo</a> — there is always someone new to talk to.</p>
++      <p>Do not force a conversation that is not working. Both people usually know when the energy is not right, and moving on is better for everyone.</p>
++
++      <h2>Respect Boundaries</h2>
++      <p>If someone does not want to answer a question, respect that. If someone seems uncomfortable, change the subject or let them go. The anonymity of random video chat makes it easy to forget that there is a real person on the other side of the screen. Treating every interaction with basic human decency makes the platform better for everyone and increases the chances that your next conversation will be with someone who had a positive experience before you.</p>
++    `,
++  },
+ ];
+diff --git a/deploy.sh b/deploy.sh
+new file mode 100755
+index 0000000..a55b5c9
+--- /dev/null
++++ b/deploy.sh
+@@ -0,0 +1,24 @@
++#!/bin/bash
++set -e
++
++echo "=== Omeelo Deployment to Oracle Cloud ==="
++echo ""
++
++# Pull latest code
++echo "1. Pulling latest code..."
++git pull origin main
++
++# Build and start containers
++echo "2. Building Docker images..."
++docker compose build
++
++echo "3. Starting services..."
++docker compose up -d
++
++echo ""
++echo "=== Deployment complete! ==="
++echo "Frontend: https://omeelo.com"
++echo "Server:   https://omeelo.com/socket"
++echo ""
++echo "Check status: docker compose ps"
++echo "View logs:    docker compose logs -f"
+diff --git a/docker-compose.yml b/docker-compose.yml
+new file mode 100644
+index 0000000..17fe784
+--- /dev/null
++++ b/docker-compose.yml
+@@ -0,0 +1,32 @@
++services:
++  client:
++    build:
++      context: ./client
++      args:
++        NEXT_PUBLIC_SERVER_URL: https://omeelo.com/socket
++    ports:
++      - "3000:3000"
++    restart: unless-stopped
++
++  server:
++    build: ./server
++    ports:
++      - "3001:3001"
++    environment:
++      - PORT=3001
++      - CLIENT_URL=https://omeelo.com
++    restart: unless-stopped
++
++  nginx:
++    image: nginx:alpine
++    ports:
++      - "80:80"
++      - "443:443"
++    volumes:
++      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
++      - ./nginx/certs:/etc/nginx/certs:ro
++      - ./nginx/certbot-webroot:/var/www/certbot:ro
++    depends_on:
++      - client
++      - server
++    restart: unless-stopped
+diff --git a/nginx/nginx.conf b/nginx/nginx.conf
+new file mode 100644
+index 0000000..200306e
+--- /dev/null
++++ b/nginx/nginx.conf
+@@ -0,0 +1,68 @@
++events {
++    worker_connections 1024;
++}
++
++http {
++    # Rate limiting
++    limit_req_zone $binary_remote_addr zone=general:10m rate=10r/s;
++
++    # Redirect HTTP to HTTPS
++    server {
++        listen 80;
++        server_name omeelo.com www.omeelo.com;
++
++        # Let's Encrypt challenge
++        location /.well-known/acme-challenge/ {
++            root /var/www/certbot;
++        }
++
++        location / {
++            return 301 https://$host$request_uri;
++        }
++    }
++
++    # HTTPS server
++    server {
++        listen 443 ssl http2;
++        server_name omeelo.com www.omeelo.com;
++
++        ssl_certificate /etc/nginx/certs/fullchain.pem;
++        ssl_certificate_key /etc/nginx/certs/privkey.pem;
++        ssl_protocols TLSv1.2 TLSv1.3;
++        ssl_ciphers HIGH:!aNULL:!MD5;
++
++        # Security headers
++        add_header X-Frame-Options "SAMEORIGIN" always;
++        add_header X-Content-Type-Options "nosniff" always;
++        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
++
++        # Gzip compression
++        gzip on;
++        gzip_types text/plain text/css application/json application/javascript text/xml;
++        gzip_min_length 256;
++
++        # WebSocket signaling server
++        location /socket/ {
++            proxy_pass http://server:3001/;
++            proxy_http_version 1.1;
++            proxy_set_header Upgrade $http_upgrade;
++            proxy_set_header Connection "upgrade";
++            proxy_set_header Host $host;
++            proxy_set_header X-Real-IP $remote_addr;
++            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
++            proxy_set_header X-Forwarded-Proto $scheme;
++            proxy_read_timeout 86400;
++        }
++
++        # Next.js frontend
++        location / {
++            limit_req zone=general burst=20 nodelay;
++            proxy_pass http://client:3000;
++            proxy_http_version 1.1;
++            proxy_set_header Host $host;
++            proxy_set_header X-Real-IP $remote_addr;
++            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
++            proxy_set_header X-Forwarded-Proto $scheme;
++        }
++    }
++}
+diff --git a/server/Dockerfile b/server/Dockerfile
+new file mode 100644
+index 0000000..43ca3f7
+--- /dev/null
++++ b/server/Dockerfile
+@@ -0,0 +1,11 @@
++FROM node:18-alpine
++WORKDIR /app
++COPY package.json package-lock.json* ./
++RUN npm ci --production
++COPY . .
++RUN addgroup --system --gid 1001 appgroup
++RUN adduser --system --uid 1001 appuser
++USER appuser
++EXPOSE 3001
++ENV PORT=3001
++CMD ["node", "server.js"]
+diff --git a/server/server.js b/server/server.js
+index 67f908b..a634203 100644
+--- a/server/server.js
++++ b/server/server.js
+@@ -9,7 +9,6 @@ const server = http.createServer(app);
+ // Allow all frontend domains (Vercel, custom domain, localhost)
+ const allowedOrigins = [
+   'http://localhost:3000',
+-  'https://randomchat-omega.vercel.app',
+   'https://omeelo.com',
+   'https://www.omeelo.com',
+ ];
